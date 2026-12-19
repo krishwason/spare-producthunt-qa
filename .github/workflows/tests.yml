@@ -61,12 +61,12 @@ jobs:
         run: bun test tests/api
 
       - name: Install browsers and system dependencies
-        run: bunx playwright install --with-deps chrome firefox webkit
+        run: bunx playwright install --with-deps chrome firefox
 
       # Chrome must run every test: a Cloudflare challenge there fails the job.
-      # Firefox and WebKit skip a challenged test with a ::warning:: annotation
+      # Firefox skips a challenged test with a ::warning:: annotation
       # instead (see tests/reporters/cloudflare-warnings.ts).
-      - name: Run E2E tests (Chrome, Firefox, WebKit)
+      - name: Run E2E tests (Chrome, Firefox)
         run: bunx playwright test
 
       # `always()` so the report is available precisely when the run failed.

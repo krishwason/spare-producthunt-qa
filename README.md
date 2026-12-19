@@ -11,7 +11,7 @@ Built as an SDET take-home for **Spare**.
 > what happens depends on the browser:
 >
 > - **Chrome — fails.** Chrome is the reference browser and every test must really run there.
-> - **Firefox and WebKit — skip with a warning.** The test is skipped, never failed; a warning is
+> - **Firefox — skips with a warning.** The test is skipped, never failed; a warning is
 >   printed during and at the end of the run, and shown as a `::warning::` annotation in GitHub
 >   Actions.
 >
@@ -49,7 +49,7 @@ failed" passes equally when the server returns 500 and when it returns a correct
 
 **Tests skip rather than fail when a precondition is absent — except in the reference browser.** No
 API token produces a *skip with a stated reason*. A Cloudflare challenge produces a *warned skip* in
-Firefox and WebKit, but a **failure in Chrome**, so a green Chrome run always means every E2E test
+Firefox, but a **failure in Chrome**, so a green Chrome run always means every E2E test
 actually executed. The policy is set per project in `playwright.config.ts`
 (`metadata.cloudflareChallenge: 'fail' | 'warn'`); a new browser defaults to `'warn'`.
 
@@ -158,15 +158,10 @@ bunx playwright test tests/e2e/home.spec.ts        # one file
 bunx playwright test -g "leaderboard"              # one test by name
 bunx playwright test --debug                       # step through in Inspector
 bun test tests/api --watch                         # re-run API tests on save
-bun run test:e2e:chrome                            # one browser (also :firefox, :webkit)
+bun run test:e2e:chrome                            # one browser (also :firefox)
 E2E_BROWSERS=chrome,firefox bunx playwright test   # choose browsers
 ```
 
-**WebKit fails with `Unknown setting: PushAPIEnabled`?** The WebKit build on your machine does not
-match Playwright's version, so the browser cannot even open a page; no test logic runs. Reinstall it
-with the project's own Playwright (`bunx playwright install --force webkit`). If it persists, your
-macOS is older than the newest WebKit supports and Playwright falls back to a frozen build. Run the
-other browsers locally with `E2E_BROWSERS=chrome,firefox` and rely on CI (Linux) for WebKit.
 
 Reports land in `playwright-report/`; failure traces, screenshots and video in `test-results/`.
 Open a trace with `bunx playwright show-trace test-results/<path>/trace.zip`.
@@ -274,7 +269,7 @@ signal to a security-first company. I documented the constraint instead.
 
 1. **E2E reliability depends on where it runs.** Cloudflare's decision is driven by client fingerprint and IP reputation, so a CI runner may be challenged. In Firefox and WebKit the affected tests skip with a warning and the build stays green-but-honest. In **Chrome a challenge fails the build by design** — so a datacenter runner that Cloudflare distrusts will turn the Chrome job red. That is the trade-off chosen: Chrome green must mean full coverage. I did not attempt to make CI look like a developer machine, because that is the evasion I declined to do.
 2. **API coverage is 8 tests against a read-only `public` scope.** No mutation, pagination-walk or multi-user authorisation testing. Contributors without a token see 5 of 8 skip.
-3. **Desktop viewport only.** Chrome, Firefox and WebKit run, but only Chrome is held to "every test must run"; no mobile viewport, no visual regression, no full accessibility audit.
+3. **Desktop viewport only.** Chrome and Firefox run (WebKit is not in the matrix), but only Chrome is held to "every test must run"; no mobile viewport, no visual regression, no full accessibility audit.
 4. **No rate-limit or load testing**, by design — it would mean abusing production.
 5. **Mutations entirely untested.** Production system, write scope not granted.
 6. **Product Hunt's terms state the API must not be used for commercial purposes.** This project is an interview exercise; a commercial deployment would need their permission.

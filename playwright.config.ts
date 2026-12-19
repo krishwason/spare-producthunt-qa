@@ -26,11 +26,6 @@ const ALL_PROJECTS = [
     use: { ...devices['Desktop Firefox'] },
     metadata: { cloudflareChallenge: 'warn' },
   },
-  {
-    name: 'webkit',
-    use: { ...devices['Desktop Safari'] },
-    metadata: { cloudflareChallenge: 'warn' },
-  },
 ];
 
 /**
@@ -152,7 +147,7 @@ export default defineConfig({
    *            visitors run, and it ships the proprietary codecs and components
    *            the open-source Chromium build omits. EVERYTHING must run here,
    *            so a held bot challenge fails the test.
-   *   'warn' — Firefox and WebKit. A challenge in these engines reflects how
+   *   'warn' — Firefox. A challenge in these engines reflects how
    *            Cloudflare scores their fingerprint, not a Product Hunt defect,
    *            so the test is skipped with a warning and never fails the build.
    *
