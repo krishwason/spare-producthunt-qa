@@ -127,10 +127,29 @@ export async function gotoPage(page: Page, path: string): Promise<Response | nul
   // Must be registered before navigation, or the first request escapes.
   await enableHarReplay(page);
 
-  const response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+  // A challenge page can hold `domcontentloaded` until navigationTimeout. That
+  // timeout must not fail the test before the challenge policy below runs, so
+  // it is caught here and rethrown only if the page is NOT a challenge.
+  let response: Response | null = null;
+  let navigationError: unknown;
+  try {
+    response = await page.goto(path, { waitUntil: 'domcontentloaded' });
+  } catch (error) {
+    navigationError = error;
+  }
   const status = response?.status() ?? 0;
 
-  if (looksChallenged(await page.title(), page.url())) {
+  const titleAfterGoto = await page.title().catch(() => '');
+  if (navigationError !== undefined && !looksChallenged(titleAfterGoto, page.url())) {
+    throw navigationError;
+  }
+
+  if (looksChallenged(titleAfterGoto, page.url())) {
+    // navigationTimeout (45s) + this settle window (20s) is longer than the
+    // 60s test timeout. Without this, a held challenge ended as "Test timeout
+    // of 60000ms exceeded" before the policy below could report it. Extend
+    // the budget by exactly the time this helper is about to spend.
+    test.info().setTimeout(test.info().timeout + CHALLENGE_SETTLE_MS);
     await waitOutChallenge(page);
   }
 
