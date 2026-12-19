@@ -7,10 +7,15 @@ test strategy, exploratory findings and a security assessment.
 Built as an SDET take-home for **Spare**.
 
 > **Read this first.** Product Hunt sits behind Cloudflare bot protection. The suite does **not**
-> evade it: it waits, bounded, for Cloudflare's own verification to finish, and if the challenge
-> holds it **skips with a stated reason** rather than failing. From this machine the challenge
-> clears and all 8 E2E tests pass; from a CI runner's datacenter IP it may not, and the suite will
-> say so plainly instead of going red. See [Known limitations](#known-limitations).
+> evade it: it waits, bounded, for Cloudflare's own verification to finish. If the challenge holds,
+> what happens depends on the browser:
+>
+> - **Chrome — fails.** Chrome is the reference browser and every test must really run there.
+> - **Firefox and WebKit — skip with a warning.** The test is skipped, never failed; a warning is
+>   printed during and at the end of the run, and shown as a `::warning::` annotation in GitHub
+>   Actions.
+>
+> See [Known limitations](#known-limitations).
 
 ---
 
@@ -42,12 +47,18 @@ result.httpOk === true  && !result.hasErrors // success; result.data is populate
 Conflating these is the single most common defect in API test suites. A test that only asserts "it
 failed" passes equally when the server returns 500 and when it returns a correct validation error.
 
-**Tests skip rather than fail when a precondition is absent.** No API token, or a bot challenge on the
-web surface, produces a *skip with a stated reason* — not a red build. A suite that is red for
-environmental reasons trains the team to ignore it.
+**Tests skip rather than fail when a precondition is absent — except in the reference browser.** No
+API token produces a *skip with a stated reason*. A Cloudflare challenge produces a *warned skip* in
+Firefox and WebKit, but a **failure in Chrome**, so a green Chrome run always means every E2E test
+actually executed. The policy is set per project in `playwright.config.ts`
+(`metadata.cloudflareChallenge: 'fail' | 'warn'`); a new browser defaults to `'warn'`.
+
+**Known bugs are tests, not comments.** EX-10 and EX-11 each have a test asserting the *correct*
+behaviour, marked `test.fail()` only after its preconditions pass. The suite stays green while the bug
+exists and goes red the day it is fixed, telling whoever fixed it to delete one line.
 
 **No abstraction without a second caller.** There is no page-object layer, no fixture factory, no DI
-container. Two helpers exist (`gotoOrSkip`, `dismissConsentIfPresent`) because every spec needs them.
+container. Two helpers exist (`gotoPage`, `dismissConsentIfPresent`) because every spec needs them.
 Everything else is written inline where it is read.
 
 ### Folder structure
@@ -60,11 +71,15 @@ spare-producthunt-qa/
 │   └── security-assessment.md    Security observations, risk-rated
 ├── tests/
 │   ├── e2e/
-│   │   ├── helpers.ts            Challenge guard + consent handling
-│   │   ├── home.spec.ts          Leaderboard renders, sign-in entry point
-│   │   ├── navigation.spec.ts    Header nav, categories, deep links
-│   │   ├── search.spec.ts        Results, tabs, empty-result handling
-│   │   └── product.spec.ts       Card → detail, core info, auth boundary
+│   │   ├── helpers.ts            Per-browser challenge policy + consent handling
+│   │   ├── home.spec.ts          Homepage board renders, sign-in entry point
+│   │   ├── product.spec.ts       Card → detail, core info, comment auth gate
+│   │   ├── voting.spec.ts        Anonymous upvote → sign-up gate, no phantom vote (EX-10)
+│   │   ├── leaderboard.spec.ts   Rank integrity, future dates, invalid dates (EX-11)
+│   │   ├── search.spec.ts        Results, HTML-in-query escaping
+│   │   └── navigation.spec.ts    Header sections, click-through to categories
+│   ├── reporters/
+│   │   └── cloudflare-warnings.ts  Warning summary + GitHub annotations for challenge skips
 │   └── api/
 │       ├── types.ts              Transport + domain types
 │       ├── graphql-client.ts     Reusable typed client
@@ -187,6 +202,11 @@ Full detail in [`docs/exploratory-testing.md`](docs/exploratory-testing.md) and
 
 | ID | Finding | Status | Risk |
 |---|---|---|---|
+| EX-10 | Signed-out upvote shows a phantom "Upvoted • N+1" until reload | Confirmed | Medium |
+| EX-11 | Impossible leaderboard date (`/2026/13/45`) returns 200 with real launches under a rolled-over date | Confirmed | Low |
+| EX-13 | `area-label` typo on vote buttons, unnamed icon sign-in buttons, modal not exposed as a dialog | Confirmed | Low–Medium |
+| EX-12 | Displayed vote counts do not follow rank order | Inconsistency, likely by design | Informational |
+| EX-14 | Header search can drop keystrokes typed right after opening it | Observed once, unconfirmed | Low |
 | EX-06 / SEC-02 | GraphQL auth errors omit the spec-required `message` field, so standard clients render `undefined` | Confirmed | Low |
 | SEC-06 | Wildcard CORS allows the `authorization` header from any origin — not a CSRF vector, but invites tokens in browser code | Confirmed | Low |
 | EX-04 | Product-card vote/comment counts render as unlabelled bare integers | Observed, not confirmed in DOM | Low |
@@ -244,9 +264,9 @@ signal to a security-first company. I documented the constraint instead.
 
 ## 8. Known limitations
 
-1. **E2E reliability depends on where it runs.** All 8 tests pass from a developer machine, repeatedly. Cloudflare's decision is driven by client fingerprint and IP reputation, so a CI runner may still be challenged — in which case the affected tests skip with a reason and the build stays green-but-honest. The skip count is the number to watch; a real pipeline should alert when it rises. I did not attempt to make CI look like a developer machine, because that is the evasion I declined to do.
+1. **E2E reliability depends on where it runs.** Cloudflare's decision is driven by client fingerprint and IP reputation, so a CI runner may be challenged. In Firefox and WebKit the affected tests skip with a warning and the build stays green-but-honest. In **Chrome a challenge fails the build by design** — so a datacenter runner that Cloudflare distrusts will turn the Chrome job red. That is the trade-off chosen: Chrome green must mean full coverage. I did not attempt to make CI look like a developer machine, because that is the evasion I declined to do.
 2. **API coverage is 8 tests against a read-only `public` scope.** No mutation, pagination-walk or multi-user authorisation testing. Contributors without a token see 5 of 8 skip.
-3. **One browser engine, one viewport.** No mobile, no cross-browser, no visual regression, no accessibility audit.
+3. **Desktop viewport only.** Chrome, Firefox and WebKit run, but only Chrome is held to "every test must run"; no mobile viewport, no visual regression, no full accessibility audit.
 4. **No rate-limit or load testing**, by design — it would mean abusing production.
 5. **Mutations entirely untested.** Production system, write scope not granted.
 6. **Product Hunt's terms state the API must not be used for commercial purposes.** This project is an interview exercise; a commercial deployment would need their permission.
@@ -260,4 +280,4 @@ signal to a security-first company. I documented the constraint instead.
 - **Contract tests for pagination**: walk two pages with `endCursor` and assert no overlap and no gaps — the classic Relay cursor bug.
 - **Accessibility checks** with `@axe-core/playwright`, starting with the unlabelled counters in EX-04.
 - **Flakiness tracking**: store results over time and quarantine tests whose pass rate drops, instead of blanket retries.
-- **Nightly cross-browser matrix** (WebKit, Firefox, mobile viewports) separate from the per-PR run.
+- **Split the browser matrix**: Chrome on every PR, Firefox/WebKit and mobile viewports nightly.

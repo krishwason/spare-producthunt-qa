@@ -221,6 +221,70 @@ the website. Integrators expecting parity will be surprised.
 
 ---
 
+## EX-10 — Signed-out upvote shows a phantom vote until reload
+
+| | |
+|---|---|
+| **Steps** | Signed out, open today's #1 product page → click **Upvote • N points** → sign-up modal opens → press Escape |
+| **Expected** | Modal opens; the button still reads **Upvote • N points** |
+| **Actual** | Behind the modal the button flips to **Upvoted • N+1 points** and stays that way after the modal closes. The same phantom state follows client-side navigation from the homepage feed. A full reload shows the true state again. |
+| **Status** | **Confirmed** (reproduced 2026-12-19 on the homepage feed and on the product page) |
+| **Severity** | Medium — a visitor believes they voted when no vote was recorded, on the action that decides the daily ranking |
+| **Test** | `tests/e2e/voting.spec.ts` (marked `test.fail()` until fixed) |
+
+Likely cause: an optimistic UI update that is not rolled back when the vote is refused for a
+signed-out user.
+
+---
+
+## EX-11 — Impossible leaderboard dates roll over instead of returning 404
+
+| | |
+|---|---|
+| **Steps** | Open `/leaderboard/daily/2026/13/45` |
+| **Expected** | HTTP 404 |
+| **Actual** | HTTP 200, heading **February 14, 2027**, listing real launches with thousands of votes. The genuine URL for that date, `/leaderboard/daily/2027/2/14`, correctly shows "You seem to want to look into the future". |
+| **Status** | **Confirmed** |
+| **Severity** | Low — wrong data under a wrong date; an endless set of indexable duplicate URLs |
+| **Test** | `tests/e2e/leaderboard.spec.ts` (marked `test.fail()` until fixed) |
+
+---
+
+## EX-12 — Displayed vote counts do not follow rank order
+
+| | |
+|---|---|
+| **Steps** | Open `/leaderboard/daily/2026/12/17`, compare ranks with the vote counts shown |
+| **Observed** | #10 shows 113 votes, #11 shows 115 |
+| **Status** | **Observed inconsistency** — probably by design (ranking appears to weight votes rather than count them), but nothing on the page explains it |
+| **Severity** | Informational — question for product: should the page say how ranking works? |
+
+The leaderboard test asserts ranks run 1..N without gaps and deliberately does **not** assert that
+votes fall with rank.
+
+---
+
+## EX-13 — Accessibility defects in voting and sign-in controls
+
+| | |
+|---|---|
+| **Observed** | (a) Comment upvote buttons carry `area-label="Unvote"` — a misspelling of `aria-label`, so assistive tech ignores it, and the value would be wrong anyway for a visitor who has not voted. (b) The sign-up modal has no `role="dialog"` or `aria-modal`. (c) The Google, Facebook and Apple sign-in buttons are icon-only with no accessible name. (d) The modal's close (X) control has no accessible name. |
+| **Status** | **Confirmed** in the DOM (2026-12-19) |
+| **Severity** | Low–Medium — screen-reader users cannot tell what the sign-in buttons do or that a modal opened |
+
+---
+
+## EX-14 — Text typed straight after opening header search can be lost
+
+| | |
+|---|---|
+| **Steps** | Click the header search box and immediately type a query, then press Enter |
+| **Observed** | The click opens a search overlay; keystrokes sent before its input took focus were dropped, and Enter opened an empty `/search` page |
+| **Status** | **Observed once via automation, not yet confirmed by hand** — may be an input-timing artifact |
+| **Severity** | Low if confirmed |
+
+---
+
 ## Potential risks (reasoned, not reproduced)
 
 - **R-1 — Rate limiting is complexity-based (6250 points / 15 min).** A deeply nested query could exhaust the budget in very few requests. I did **not** test this: deliberately burning an app's quota against production is the stress-testing I was asked to avoid.
@@ -232,5 +296,5 @@ the website. Integrators expecting parity will be surprised.
 Authenticated/user-specific queries (no token at time of writing) · all mutations (production, and
 write scope not granted) · the `comment`, `collection`, `collections`, `topic`, `user`, `viewer`
 queries · pagination beyond the first page · OAuth authorization-code and PKCE flows · newsletter
-signup · the MCP endpoint · mobile apps · accessibility audit · cross-browser (Chrome only) ·
+signup · the MCP endpoint · mobile apps · full accessibility audit (spot findings in EX-13) ·
 load/performance.

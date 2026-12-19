@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { dismissConsentIfPresent, gotoOrSkip, productLinks } from './helpers.ts';
+import { dismissConsentIfPresent, gotoPage, productLinks } from './helpers.ts';
 
 /**
  * Homepage: the P0 surface. If the daily leaderboard does not render, the
@@ -8,7 +8,7 @@ import { dismissConsentIfPresent, gotoOrSkip, productLinks } from './helpers.ts'
  */
 test.describe('Homepage', () => {
   test('renders the daily launch leaderboard', async ({ page }) => {
-    await gotoOrSkip(page, '/');
+    await gotoPage(page, '/');
     await dismissConsentIfPresent(page);
 
     // Identity of the page, not a cosmetic string match.

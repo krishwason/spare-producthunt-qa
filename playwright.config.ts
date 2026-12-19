@@ -48,9 +48,19 @@ export default defineConfig({
   fullyParallel: true,
   workers: isCI ? 2 : '50%',
 
+  /**
+   * The Cloudflare reporter prints a warning block (and GitHub `::warning::`
+   * annotations in CI) for every test a non-Chrome browser skipped because of
+   * a bot challenge, so those skips are never silent.
+   */
   reporter: isCI
-    ? [['list'], ['html', { open: 'never' }], ['github']]
-    : [['list'], ['html', { open: 'never' }]],
+    ? [
+        ['list'],
+        ['html', { open: 'never' }],
+        ['github'],
+        ['./tests/reporters/cloudflare-warnings.ts'],
+      ]
+    : [['list'], ['html', { open: 'never' }], ['./tests/reporters/cloudflare-warnings.ts']],
 
   use: {
     baseURL,
@@ -79,25 +89,45 @@ export default defineConfig({
     locale: 'en-US',
     timezoneId: 'UTC',
     ignoreHTTPSErrors: false,
+
+    /**
+     * Product Hunt marks stable hooks with `data-test` (e.g. `vote-button`,
+     * `login-screen`), not Playwright's default `data-testid`. Pointing
+     * getByTestId() at the site's own attribute keeps those locators readable.
+     */
+    testIdAttribute: 'data-test',
   },
 
+  /**
+   * Cross-browser, with a different Cloudflare policy per browser.
+   * `metadata.cloudflareChallenge` is read by `gotoPage()` in
+   * tests/e2e/helpers.ts:
+   *
+   *   'fail' — Google Chrome. The reference browser: real Chrome is what most
+   *            visitors run, and it ships the proprietary codecs and components
+   *            the open-source Chromium build omits. EVERYTHING must run here,
+   *            so a held bot challenge fails the test.
+   *   'warn' — Firefox and WebKit. A challenge in these engines reflects how
+   *            Cloudflare scores their fingerprint, not a Product Hunt defect,
+   *            so the test is skipped with a warning and never fails the build.
+   *
+   * Run one browser with `--project=chrome|firefox|webkit`.
+   */
   projects: [
     {
-      /**
-       * Real Google Chrome, not Playwright's bundled Chromium.
-       *
-       * Chosen as the single default because it is the browser the site's
-       * actual users run: it ships the proprietary codecs and components the
-       * open-source build omits, so what the suite sees is what a visitor
-       * sees. CI installs it with `playwright install --with-deps chrome`.
-       *
-       * Deliberately the ONLY project. A second Chromium project doubled
-       * every run's wall-clock for no extra signal — both are Blink, and the
-       * one divergence that mattered (which build Cloudflare challenges) is
-       * not a property of Product Hunt worth regression-testing.
-       */
       name: 'chrome',
       use: { ...devices['Desktop Chrome'], channel: 'chrome' },
+      metadata: { cloudflareChallenge: 'fail' },
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+      metadata: { cloudflareChallenge: 'warn' },
+    },
+    {
+      name: 'webkit',
+      use: { ...devices['Desktop Safari'] },
+      metadata: { cloudflareChallenge: 'warn' },
     },
   ],
 });

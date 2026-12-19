@@ -1,38 +1,49 @@
 import { expect, test } from '@playwright/test';
 
-import { dismissConsentIfPresent, gotoOrSkip } from './helpers.ts';
+import { dismissConsentIfPresent, gotoPage, mainContent, primaryNav } from './helpers.ts';
 
 /**
  * Search: P1. Reachable without authentication, via /search?q=<term>.
- *
- * The search term is deliberately a long-established product ("notion") rather
- * than a trending one, so the test does not depend on what launched today.
  */
 test.describe('Search', () => {
-  const term = 'notion';
-
   test('returns results for a well-known product query', async ({ page }) => {
-    await gotoOrSkip(page, `/search?q=${term}`);
+    // A long-established product rather than a trending one, so the test does
+    // not depend on what launched today.
+    const term = 'notion';
+
+    await gotoPage(page, `/search?q=${term}`);
     await dismissConsentIfPresent(page);
 
     await expect(page).toHaveURL(new RegExp(`/search\\?q=${term}`));
 
+    // The query must survive the round trip into the search box.
+    await expect(mainContent(page).getByTestId('header-search-input')).toHaveValue(term);
+
     // Relevance check that cannot pass on an empty page: at least one result
-    // must mention the term. Case-insensitive, because the rendered casing is
-    // a presentation choice, not a contract.
-    const match = page.getByText(new RegExp(term, 'i')).first();
-    await expect(match).toBeVisible();
+    // must mention the term. Case-insensitive; casing is presentation.
+    await expect(mainContent(page).getByText(new RegExp(term, 'i')).first()).toBeVisible();
   });
 
-  test('handles a query that matches nothing without erroring', async ({ page }) => {
-    // Reliability check: a zero-result search is a normal state, not a 500.
-    const response = await gotoOrSkip(page, '/search?q=zzzqqxnonexistentproduct123');
+  test('treats HTML in the query as plain text and still renders the page', async ({
+    page,
+  }) => {
+    // Markup plus both quote characters: the classic reflected-XSS probe.
+    // Harmless by construction — a <b> tag, no script — and the marker word
+    // matches no real product, so it also covers the no-match path.
+    const marker = 'zzqxinjected';
+    const payload = `<b>${marker}</b>"'`;
+
+    const response = await gotoPage(page, `/search?q=${encodeURIComponent(payload)}`);
     await dismissConsentIfPresent(page);
 
-    if (response !== null) {
-      expect(response.status()).toBeLessThan(500);
-    }
-    // The page must still render its own chrome rather than an error page.
-    await expect(page.getByRole('navigation').first()).toBeVisible();
+    // A hostile or unmatched query is a normal input, not a server error.
+    expect(response?.status() ?? 0, 'search should not error').toBeLessThan(500);
+    await expect(primaryNav(page)).toBeVisible();
+
+    // Echoed back exactly, as text...
+    await expect(mainContent(page).getByTestId('header-search-input')).toHaveValue(payload);
+
+    // ...and never parsed into the DOM as markup.
+    await expect(page.locator('b', { hasText: marker })).toHaveCount(0);
   });
 });
