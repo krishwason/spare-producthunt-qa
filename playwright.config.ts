@@ -15,6 +15,51 @@ import { defineConfig, devices } from '@playwright/test';
 
 const isCI = Boolean(process.env.CI);
 
+const ALL_PROJECTS = [
+  {
+    name: 'chrome',
+    use: { ...devices['Desktop Chrome'], channel: 'chrome' },
+    metadata: { cloudflareChallenge: 'fail' },
+  },
+  {
+    name: 'firefox',
+    use: { ...devices['Desktop Firefox'] },
+    metadata: { cloudflareChallenge: 'warn' },
+  },
+  {
+    name: 'webkit',
+    use: { ...devices['Desktop Safari'] },
+    metadata: { cloudflareChallenge: 'warn' },
+  },
+];
+
+/**
+ * E2E_BROWSERS picks the browsers, comma-separated: `E2E_BROWSERS=chrome,firefox`.
+ * Unset means all three.
+ *
+ * Exists because a browser can be unusable on a given machine for reasons
+ * that have nothing to do with the product — e.g. on an older macOS,
+ * Playwright ships a frozen WebKit build that rejects newer protocol settings
+ * ("Unknown setting: PushAPIEnabled") before any test starts. Excluding that
+ * browser locally is honest; making the suite pretend it ran is not. CI on
+ * Linux runs all three.
+ */
+const requested = (process.env['E2E_BROWSERS'] ?? '')
+  .split(',')
+  .map((name) => name.trim().toLowerCase())
+  .filter((name) => name.length > 0);
+
+const unknown = requested.filter((name) => !ALL_PROJECTS.some((p) => p.name === name));
+if (unknown.length > 0) {
+  throw new Error(
+    `E2E_BROWSERS has unknown browser(s): ${unknown.join(', ')}. ` +
+      `Use any of: ${ALL_PROJECTS.map((p) => p.name).join(', ')}.`,
+  );
+}
+
+const selectedProjects =
+  requested.length === 0 ? ALL_PROJECTS : ALL_PROJECTS.filter((p) => requested.includes(p.name));
+
 /** Overridable so the suite can be pointed at a staging host or a proxy. */
 const baseURL = process.env.PRODUCT_HUNT_WEB_URL ?? 'https://www.producthunt.com';
 
@@ -111,23 +156,7 @@ export default defineConfig({
    *            Cloudflare scores their fingerprint, not a Product Hunt defect,
    *            so the test is skipped with a warning and never fails the build.
    *
-   * Run one browser with `--project=chrome|firefox|webkit`.
+   * Which browsers run is chosen by E2E_BROWSERS (see `selectedProjects`).
    */
-  projects: [
-    {
-      name: 'chrome',
-      use: { ...devices['Desktop Chrome'], channel: 'chrome' },
-      metadata: { cloudflareChallenge: 'fail' },
-    },
-    {
-      name: 'firefox',
-      use: { ...devices['Desktop Firefox'] },
-      metadata: { cloudflareChallenge: 'warn' },
-    },
-    {
-      name: 'webkit',
-      use: { ...devices['Desktop Safari'] },
-      metadata: { cloudflareChallenge: 'warn' },
-    },
-  ],
+  projects: selectedProjects,
 });

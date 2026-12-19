@@ -77,7 +77,7 @@ spare-producthunt-qa/
 │   │   ├── voting.spec.ts        Anonymous upvote → sign-up gate, no phantom vote (EX-10)
 │   │   ├── leaderboard.spec.ts   Rank integrity, future dates, invalid dates (EX-11)
 │   │   ├── search.spec.ts        Results, HTML-in-query escaping
-│   │   └── navigation.spec.ts    Header sections, click-through to categories
+│   │   └── navigation.spec.ts    Header sections, keyboard activation to categories
 │   ├── reporters/
 │   │   └── cloudflare-warnings.ts  Warning summary + GitHub annotations for challenge skips
 │   └── api/
@@ -158,7 +158,15 @@ bunx playwright test tests/e2e/home.spec.ts        # one file
 bunx playwright test -g "leaderboard"              # one test by name
 bunx playwright test --debug                       # step through in Inspector
 bun test tests/api --watch                         # re-run API tests on save
+bun run test:e2e:chrome                            # one browser (also :firefox, :webkit)
+E2E_BROWSERS=chrome,firefox bunx playwright test   # choose browsers
 ```
+
+**WebKit fails with `Unknown setting: PushAPIEnabled`?** The WebKit build on your machine does not
+match Playwright's version, so the browser cannot even open a page; no test logic runs. Reinstall it
+with the project's own Playwright (`bunx playwright install --force webkit`). If it persists, your
+macOS is older than the newest WebKit supports and Playwright falls back to a frozen build. Run the
+other browsers locally with `E2E_BROWSERS=chrome,firefox` and rely on CI (Linux) for WebKit.
 
 Reports land in `playwright-report/`; failure traces, screenshots and video in `test-results/`.
 Open a trace with `bunx playwright show-trace test-results/<path>/trace.zip`.

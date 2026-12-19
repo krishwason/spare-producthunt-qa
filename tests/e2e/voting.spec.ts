@@ -34,9 +34,16 @@ test.describe('Voting', () => {
       await dismissConsentIfPresent(page);
       await openFirstProduct(page);
 
-      // First vote button in main content is the product's own; the ones
-      // further down belong to comments.
-      const vote = mainContent(page).getByTestId('vote-button').first();
+      // A product page has several vote buttons: the product's own
+      // ("Upvote • 353 points"), bare counters for the product's earlier
+      // launches ("270", "280"), and comment/forum votes. Which comes first in
+      // the DOM depends on the viewport — at 1280px an earlier launch's "270"
+      // did — so match the one that carries "points", which only the
+      // product's own button does.
+      const vote = mainContent(page)
+        .getByTestId('vote-button')
+        .filter({ hasText: /points/i })
+        .first();
 
       // `(?!d)` makes "Upvote" match but "Upvoted" not.
       await expect(vote, 'precondition: an anonymous visitor has not voted').toHaveText(

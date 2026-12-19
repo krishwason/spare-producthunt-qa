@@ -7,7 +7,7 @@ import { dismissConsentIfPresent, gotoPage, mainContent, primaryNav } from './he
  * errors, visitors simply never arrive.
  */
 test.describe('Primary navigation', () => {
-  test('exposes the main sections and navigates to categories by a real click', async ({
+  test('exposes the main sections and opens categories from the keyboard', async ({
     page,
   }) => {
     await gotoPage(page, '/');
@@ -26,8 +26,19 @@ test.describe('Primary navigation', () => {
     });
 
     await test.step('"Best Products" opens a populated categories page', async () => {
-      // The suite's one deliberate real click on navigation.
-      await nav.getByRole('link', { name: 'Best Products', exact: true }).click();
+      const bestProducts = nav.getByRole('link', { name: 'Best Products', exact: true });
+
+      // The link must point where it says, independent of how it is activated.
+      await expect(bestProducts).toHaveAttribute('href', /\/categories/);
+
+      // Activated from the KEYBOARD, not the mouse. "Best Products" also opens
+      // a hover mega-menu: in Firefox, Playwright's mouse click (hover, then
+      // press) landed while that menu was opening and the page never left
+      // "/". Focus + Enter fires the same click a keyboard user produces,
+      // without hover, so it behaves identically in every engine — and it
+      // tests the accessibility contract (the link works without a mouse).
+      await bestProducts.focus();
+      await page.keyboard.press('Enter');
 
       await expect(page).toHaveURL(/\/categories/);
       await expect(page.getByRole('heading', { name: /categor/i }).first()).toBeVisible();

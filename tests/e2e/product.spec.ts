@@ -35,9 +35,18 @@ test.describe('Product detail page', () => {
     await test.step('asks an anonymous visitor to log in before commenting', async () => {
       // The authorisation boundary seen from outside. Asserting the prompt is
       // the safe form of this check: it needs no account and writes nothing.
-      await expect(
-        page.getByText(/log ?in to comment|sign ?in to comment/i).first(),
-      ).toBeVisible();
+      const loginToComment = page.getByRole('button', {
+        name: /log ?in to comment|sign ?in to comment/i,
+      });
+
+      // In Firefox the first match was attached but reported hidden: the
+      // comment form sits far down the page and is only laid out once it is
+      // near the viewport. Scroll it there first (plain scrollIntoView, which
+      // waits for nothing), then require a VISIBLE copy rather than whichever
+      // copy comes first in the DOM.
+      await expect(loginToComment.first()).toBeAttached();
+      await loginToComment.first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await expect(loginToComment.filter({ visible: true }).first()).toBeVisible();
     });
   });
 });
