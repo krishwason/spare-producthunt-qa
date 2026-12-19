@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { dismissConsentIfPresent, gotoPage, mainContent, openFirstProduct } from './helpers.ts';
+import { dismissConsentIfPresent, gotoPage, openFirstProduct } from './helpers.ts';
 
 /**
  * Voting: P0. Votes decide the daily ranking, which is the product's core
@@ -40,9 +40,15 @@ test.describe('Voting', () => {
       // the DOM depends on the viewport — at 1280px an earlier launch's "270"
       // did — so match the one that carries "points", which only the
       // product's own button does.
-      const vote = mainContent(page)
+      //
+      // Deliberately NOT scoped to mainContent(): at the suite's 1440px
+      // viewport the product's own button sits in a sidebar OUTSIDE <main>
+      // (narrower viewports render it inside <main>). Scoped, the locator found
+      // nothing and the precondition failed with "element(s) not found".
+      // `visible: true` keeps a hidden responsive copy from being picked.
+      const vote = page
         .getByTestId('vote-button')
-        .filter({ hasText: /points/i })
+        .filter({ hasText: /points/i, visible: true })
         .first();
 
       // `(?!d)` makes "Upvote" match but "Upvoted" not.

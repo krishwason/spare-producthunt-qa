@@ -11,6 +11,7 @@
     "test:e2e:chrome": "playwright test --project=chrome",
     "test:e2e:firefox": "playwright test --project=firefox",
     "test:e2e:webkit": "playwright test --project=webkit",
+    "test:e2e:no-webkit": "E2E_BROWSERS=chrome,firefox playwright test",
     "test:e2e:headed": "playwright test --project=chrome --headed",
     "test:e2e:recorded": "PH_HAR=fixtures/producthunt.har playwright test --project=chrome",
     "test": "bun run typecheck && bun run test:api && bun run test:e2e",
